@@ -1,0 +1,117 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Chart.Name }}
+  labels:
+    {{- include "reminders-workload.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicas }}
+  {{- end }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "reminders-workload.labels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "reminders-workload.labels" . | nindent 8 }}
+        sidecar.istio.io/inject: "true"
+      annotations:
+        sidecar.istio.io/nativeSidecar: "true"
+        sidecar.istio.io/proxyCPU: "100m"
+        sidecar.istio.io/proxyMemory: "128Mi"
+        sidecar.istio.io/proxyCPULimit: "500m"
+        sidecar.istio.io/proxyMemoryLimit: "256Mi"
+        proxy.istio.io/config: '{"terminationDrainDuration":"10s"}'
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 45
+      {{- if .Values.topology.enabled }}
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          labelSelector:
+            matchLabels:
+              {{- include "reminders-workload.labels" . | nindent 14 }}
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "reminders-workload.labels" . | nindent 14 }}
+      {{- end }}
+      containers:
+        - name: app
+          image: {{ printf "%s:%s" (required "Set image.repository" .Values.image.repository) .Values.image.tag | quote }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            {{- if .Values.service.enabled }}
+            - name: http
+              containerPort: {{ .Values.service.port }}
+            {{- end }}
+            - name: admin
+              containerPort: {{ .Values.adminPort }}
+          env:
+            - name: SHUTDOWN_TIMEOUT
+              value: "20s"
+            {{- range $name, $value := .Values.env }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+          {{- if .Values.secretName }}
+          envFrom:
+            - secretRef:
+                name: {{ .Values.secretName }}
+          {{- end }}
+          {{- if .Values.dbCaSecret }}
+          volumeMounts:
+            - name: db-ca
+              mountPath: /etc/reminders/db-ca
+              readOnly: true
+          {{- end }}
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: admin
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: admin
+            periodSeconds: 2
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: admin
+            periodSeconds: 10
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      {{- if .Values.dbCaSecret }}
+      volumes:
+        - name: db-ca
+          secret:
+            secretName: {{ .Values.dbCaSecret }}
+      {{- end }}

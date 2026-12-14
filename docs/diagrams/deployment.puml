@@ -1,0 +1,44 @@
+@startuml
+!include <C4/C4_Deployment>
+LAYOUT_TOP_DOWN()
+title Система напоминаний — C4 Deployment, prod
+
+Person(user, "Пользователь", "Мобильное или веб-приложение")
+
+Deployment_Node(region, "Yandex Cloud", "ru-central1") {
+    Deployment_Node(edge, "Публичная точка входа", "Managed Network Load Balancer") {
+        Container(nlb, "Network Load Balancer", "TCP 443, статический IPv4", "Направляет трафик на узлы Kubernetes")
+    }
+    Deployment_Node(k8s, "Managed Kubernetes 1.34", "Региональный control plane") {
+        Container(kubeapi, "Kubernetes API", "Control plane")
+        Deployment_Node(az, "Типовая зона × 3", "ru-central1-a / b / d") {
+            Deployment_Node(nodes, "2 рабочих узла в зоне", "standard-v3, 8 vCPU, 32 ГиБ каждый") {
+                Container(ingress, "Istio ingress gateway × 1", "Envoy", "Принимает HTTPS и направляет запрос в gateway")
+                Container(edgeapi, "gateway × 3", "Go + Istio proxy", "Проверка токена и передача запроса")
+                Container(api, "reminders-api × 4–6", "Go + Istio proxy", "Напоминания и входящие")
+                Container(scheduler, "scheduler × 1", "Go + Istio proxy", "Обработка сроков и ежедневная проверка доставки")
+                Container(istiod, "istiod × 1", "Istio", "Настраивает прокси")
+            }
+        }
+        Deployment_Node(monitoring, "Мониторинг", "2 разные зоны") {
+            Container(prometheus, "Prometheus × 2", "kube-prometheus-stack", "Том SSD 100 ГиБ на экземпляр")
+            Container(operator, "Prometheus Operator × 1", "Kubernetes Operator")
+        }
+    }
+    Deployment_Node(pg, "Managed PostgreSQL 18 × 8 кластеров", "Один кластер на шард") {
+        Deployment_Node(pgaz, "Типовая зона × 3", "ru-central1-a / b / d") {
+            ContainerDb(postgres, "PostgreSQL × 8 хостов", "s3-c4-m16, SSD 128 ГиБ на хост", "Один хост каждого шарда в зоне")
+        }
+    }
+}
+
+Rel(user, nlb, "Запросы", "HTTPS :443")
+Rel(nlb, ingress, "Трафик через Service LoadBalancer", "NodePort 32443")
+Rel(ingress, edgeapi, "Путь /v1/", "HTTP через mTLS")
+Rel(edgeapi, api, "Запрос к API", "HTTP через mTLS")
+Rel(api, postgres, "Чтение и запись на primary своего шарда", "SQL/TLS :6432")
+Rel(scheduler, postgres, "Пакеты сроков, сверка и очистка", "SQL/TLS :6432")
+Rel(istiod, edgeapi, "Конфигурация прокси", "xDS")
+Rel(prometheus, kubeapi, "Обнаружение целей мониторинга", "HTTPS")
+Rel(operator, prometheus, "Управляет экземплярами")
+@enduml

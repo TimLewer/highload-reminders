@@ -1,0 +1,32 @@
+labels:
+  app: istio-ingressgateway
+  istio: ingressgateway
+replicaCount: 3
+autoscaling:
+  enabled: false
+podDisruptionBudget:
+  minAvailable: 2
+topologySpreadConstraints:
+- maxSkew: 1
+  topologyKey: topology.kubernetes.io/zone
+  whenUnsatisfiable: DoNotSchedule
+  nodeTaintsPolicy: Honor
+  labelSelector:
+    matchLabels:
+      app: istio-ingressgateway
+resources:
+  requests:
+    cpu: 350m
+    memory: 320Mi
+  limits:
+    cpu: 1000m
+    memory: 768Mi
+service:
+  type: LoadBalancer
+  externalTrafficPolicy: Cluster
+  ports:
+  - name: https
+    port: 443
+    targetPort: 8443
+    protocol: TCP
+    nodePort: 32443
