@@ -1,0 +1,28 @@
+image:
+  repository: ""
+  tag: "1.0.0"
+replicas: 1
+service:
+  enabled: false
+  port: 8080
+adminPort: 9090
+env: {}
+secretName: ""
+dbCaSecret: ""
+topology:
+  enabled: false
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 1
+  targetCPUUtilization: 65
+pdb:
+  enabled: false
+  maxUnavailable: 1
+resources:
+  requests:
+    cpu: 250m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi

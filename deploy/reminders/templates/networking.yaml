@@ -1,0 +1,48 @@
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: reminders
+  namespace: {{ .Values.mesh.ingressNamespace }}
+spec:
+  selector:
+    istio: ingressgateway
+  servers:
+    - port:
+        number: 443
+        name: https
+        protocol: HTTPS
+      tls:
+        mode: SIMPLE
+        credentialName: {{ .Values.mesh.tlsSecret }}
+      hosts:
+        - {{ printf "%s/%s" .Release.Namespace .Values.mesh.host | quote }}
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: reminders
+spec:
+  hosts:
+    - {{ .Values.mesh.host | quote }}
+  gateways:
+    - {{ printf "%s/reminders" .Values.mesh.ingressNamespace | quote }}
+  http:
+    - match:
+        - uri:
+            prefix: /v1/
+      route:
+        - destination:
+            host: {{ printf "gateway.%s.svc.cluster.local" .Release.Namespace | quote }}
+            port:
+              number: 8080
+---
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: reminders
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/part-of: reminders
+  mtls:
+    mode: STRICT

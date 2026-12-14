@@ -1,0 +1,34 @@
+mesh:
+  host: reminders-dev.example.com
+gateway:
+  env:
+    APP_ENV: dev
+  resources:
+    requests:
+      cpu: 250m
+      memory: 192Mi
+    limits:
+      cpu: 500m
+      memory: 384Mi
+reminders-api:
+  env:
+    APP_ENV: dev
+    DB_SHARD_COUNT: '1'
+  resources:
+    requests:
+      cpu: 350m
+      memory: 384Mi
+    limits:
+      cpu: 750m
+      memory: 640Mi
+scheduler:
+  env:
+    APP_ENV: dev
+    DB_SHARD_COUNT: '1'
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi

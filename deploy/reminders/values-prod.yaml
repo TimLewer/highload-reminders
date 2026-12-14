@@ -1,0 +1,50 @@
+gateway:
+  replicas: 9
+  env:
+    APP_ENV: prod
+  topology:
+    enabled: true
+  resources:
+    requests:
+      cpu: 500m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 512Mi
+  pdb:
+    enabled: true
+reminders-api:
+  env:
+    APP_ENV: prod
+    DB_SHARD_COUNT: '8'
+  topology:
+    enabled: true
+  resources:
+    requests:
+      cpu: 750m
+      memory: 512Mi
+    limits:
+      cpu: 1500m
+      memory: 768Mi
+  pdb:
+    enabled: true
+  autoscaling:
+    enabled: true
+    minReplicas: 12
+    maxReplicas: 18
+scheduler:
+  replicas: 3
+  env:
+    APP_ENV: prod
+    DB_SHARD_COUNT: '8'
+  topology:
+    enabled: true
+  resources:
+    requests:
+      cpu: 500m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1024Mi
+  pdb:
+    enabled: true

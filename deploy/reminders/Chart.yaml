@@ -1,0 +1,20 @@
+apiVersion: v2
+name: reminders
+description: Gateway, API and scheduler for the reminders service
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+kubeVersion: ">=1.34.0-0"
+dependencies:
+  - name: reminders-workload
+    alias: gateway
+    version: 0.1.0
+    repository: file://../reminders-workload
+  - name: reminders-workload
+    alias: reminders-api
+    version: 0.1.0
+    repository: file://../reminders-workload
+  - name: reminders-workload
+    alias: scheduler
+    version: 0.1.0
+    repository: file://../reminders-workload
