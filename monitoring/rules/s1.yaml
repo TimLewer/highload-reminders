@@ -1,0 +1,56 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: reminders-s1
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  groups:
+  - name: reminders.s1
+    interval: 30s
+    rules:
+    - record: reminders:s1_availability:ratio30d
+      expr: |-
+        (sum(increase(istio_requests_total{metrics_source="ingress",reporter="source",scenario="S1",response_code="200"}[30d])) or vector(0))
+        / sum(increase(istio_requests_total{metrics_source="ingress",reporter="source",scenario="S1",response_code!~"400|401|403"}[30d]))
+    - record: reminders:s1_availability:burn_rate1h
+      expr: |-
+        (1 - ((sum(rate(istio_requests_total{metrics_source="ingress",reporter="source",scenario="S1",response_code="200"}[1h])) or vector(0))
+        / sum(rate(istio_requests_total{metrics_source="ingress",reporter="source",scenario="S1",response_code!~"400|401|403"}[1h])))) / 0.001
+    - record: reminders:s1_availability:burn_rate5m
+      expr: |-
+        (1 - ((sum(rate(istio_requests_total{metrics_source="ingress",reporter="source",scenario="S1",response_code="200"}[5m])) or vector(0))
+        / sum(rate(istio_requests_total{metrics_source="ingress",reporter="source",scenario="S1",response_code!~"400|401|403"}[5m])))) / 0.001
+    - record: reminders:s1_latency:ratio30d
+      expr: |-
+        (sum(increase(istio_request_duration_milliseconds_bucket{metrics_source="ingress",reporter="source",scenario="S1",response_code="200",le="250"}[30d])) or vector(0))
+        / sum(increase(istio_requests_total{metrics_source="ingress",reporter="source",scenario="S1",response_code!~"400|401|403"}[30d]))
+    - record: reminders:s1_latency:burn_rate1h
+      expr: |-
+        (1 - ((sum(rate(istio_request_duration_milliseconds_bucket{metrics_source="ingress",reporter="source",scenario="S1",response_code="200",le="250"}[1h])) or vector(0))
+        / sum(rate(istio_requests_total{metrics_source="ingress",reporter="source",scenario="S1",response_code!~"400|401|403"}[1h])))) / 0.01
+    - record: reminders:s1_latency:burn_rate5m
+      expr: |-
+        (1 - ((sum(rate(istio_request_duration_milliseconds_bucket{metrics_source="ingress",reporter="source",scenario="S1",response_code="200",le="250"}[5m])) or vector(0))
+        / sum(rate(istio_requests_total{metrics_source="ingress",reporter="source",scenario="S1",response_code!~"400|401|403"}[5m])))) / 0.01
+    - alert: S1AvailabilityBurnRate
+      expr: |-
+        reminders:s1_availability:burn_rate1h > 14.4
+        and reminders:s1_availability:burn_rate5m > 14.4
+      labels:
+        severity: page
+        scenario: S1
+      annotations:
+        summary: Доступность чтения входящих
+        description: Бюджет ошибок S1 расходуется быстрее нормы в 14,4 раза одновременно за 1 ч и 5 мин.
+    - alert: S1LatencyBurnRate
+      expr: |-
+        reminders:s1_latency:burn_rate1h > 14.4
+        and reminders:s1_latency:burn_rate5m > 14.4
+      labels:
+        severity: page
+        scenario: S1
+      annotations:
+        summary: Задержка чтения входящих (p99, 250 мс)
+        description: Бюджет ошибок S1 расходуется быстрее нормы в 14,4 раза одновременно за 1 ч и 5 мин.

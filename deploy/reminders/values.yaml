@@ -1,0 +1,50 @@
+mesh:
+  ingressNamespace: istio-ingress
+  host: reminders.example.com
+  tlsSecret: reminders-tls
+gateway:
+  image:
+    repository: registry.example.com/reminders/gateway
+    tag: 1.0.0
+  service:
+    enabled: true
+    port: 8080
+  env:
+    HTTP_ADMIN_ADDR: :9090
+    REMINDERS_API_URL: http://reminders-api:8080
+    APP_LISTEN_ADDR: :8080
+  secretName: reminders-auth
+  pdb:
+    maxUnavailable: 1
+reminders-api:
+  image:
+    repository: registry.example.com/reminders/reminders-api
+    tag: 1.0.0
+  service:
+    enabled: true
+    port: 8080
+  env:
+    DB_SSLMODE: verify-full
+    HTTP_ADMIN_ADDR: :9090
+    DB_SSLROOTCERT: /etc/reminders/db-ca/CA.pem
+    APP_LISTEN_ADDR: :8080
+  secretName: reminders-database
+  dbCaSecret: reminders-postgres-ca
+  pdb:
+    maxUnavailable: 1
+  autoscaling:
+    targetCPUUtilization: 65
+scheduler:
+  image:
+    repository: registry.example.com/reminders/scheduler
+    tag: 1.0.0
+  env:
+    DB_SSLMODE: verify-full
+    HTTP_ADMIN_ADDR: :9090
+    DB_SSLROOTCERT: /etc/reminders/db-ca/CA.pem
+    SCHEDULER_TICK: 1s
+    SCHEDULER_BATCH_SIZE: '100'
+  secretName: reminders-database
+  dbCaSecret: reminders-postgres-ca
+  pdb:
+    maxUnavailable: 1

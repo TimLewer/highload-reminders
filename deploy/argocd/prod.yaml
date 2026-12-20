@@ -1,0 +1,73 @@
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: reminders-prod
+  namespace: argocd
+spec:
+  sourceRepos:
+  - https://github.com/TimLewer/highload-reminders.git
+  destinations:
+  - server: https://prod-k8s.example.com
+    namespace: reminders
+  - server: https://prod-k8s.example.com
+    namespace: istio-ingress
+  - server: https://prod-k8s.example.com
+    namespace: monitoring
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+  - group: apps
+    kind: Deployment
+  - group: ''
+    kind: Service
+  - group: autoscaling
+    kind: HorizontalPodAutoscaler
+  - group: policy
+    kind: PodDisruptionBudget
+  - group: networking.istio.io
+    kind: Gateway
+  - group: networking.istio.io
+    kind: VirtualService
+  - group: networking.istio.io
+    kind: DestinationRule
+  - group: security.istio.io
+    kind: PeerAuthentication
+  - group: telemetry.istio.io
+    kind: Telemetry
+  - group: monitoring.coreos.com
+    kind: PodMonitor
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: reminders-prod
+  namespace: argocd
+spec:
+  project: reminders-prod
+  sources:
+  - repoURL: https://github.com/TimLewer/highload-reminders.git
+    targetRevision: hw4
+    path: deploy/reminders
+    helm:
+      valueFiles:
+      - values-prod.yaml
+  - repoURL: https://github.com/TimLewer/highload-reminders.git
+    targetRevision: hw4
+    path: monitoring
+    directory:
+      recurse: true
+  destination:
+    server: https://prod-k8s.example.com
+    namespace: reminders
+  ignoreDifferences:
+  - group: apps
+    kind: Deployment
+    name: reminders-api
+    namespace: reminders
+    jsonPointers:
+    - /spec/replicas
+  syncPolicy:
+    syncOptions:
+    - RespectIgnoreDifferences=true

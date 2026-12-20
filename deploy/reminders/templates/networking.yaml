@@ -1,0 +1,234 @@
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: reminders
+  namespace: {{ .Values.mesh.ingressNamespace }}
+spec:
+  selector:
+    istio: ingressgateway
+  servers:
+    - port:
+        number: 443
+        name: https
+        protocol: HTTPS
+      tls:
+        mode: SIMPLE
+        credentialName: {{ .Values.mesh.tlsSecret }}
+      hosts:
+        - {{ printf "%s/%s" .Release.Namespace .Values.mesh.host | quote }}
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: reminders
+spec:
+  hosts:
+    - {{ .Values.mesh.host | quote }}
+  gateways:
+    - {{ printf "%s/reminders" .Values.mesh.ingressNamespace | quote }}
+  http:
+    - name: pollInbox
+      match:
+        - method:
+            exact: GET
+          uri:
+            exact: "/v1/inbox"
+      timeout: 220ms
+      retries:
+        attempts: 0
+      route:
+        - destination:
+            host: {{ printf "gateway.%s.svc.cluster.local" .Release.Namespace | quote }}
+            port:
+              number: 8080
+    - name: createReminder
+      match:
+        - method:
+            exact: PUT
+          uri:
+            regex: "^/v1/reminders/[^/]+$"
+      timeout: 320ms
+      retries:
+        attempts: 0
+      route:
+        - destination:
+            host: {{ printf "gateway.%s.svc.cluster.local" .Release.Namespace | quote }}
+            port:
+              number: 8080
+    - name: cancelReminder
+      match:
+        - method:
+            exact: DELETE
+          uri:
+            regex: "^/v1/reminders/[^/]+$"
+      timeout: 270ms
+      retries:
+        attempts: 0
+      route:
+        - destination:
+            host: {{ printf "gateway.%s.svc.cluster.local" .Release.Namespace | quote }}
+            port:
+              number: 8080
+    - name: listReminders
+      match:
+        - method:
+            exact: GET
+          uri:
+            exact: "/v1/reminders"
+      timeout: 220ms
+      retries:
+        attempts: 0
+      route:
+        - destination:
+            host: {{ printf "gateway.%s.svc.cluster.local" .Release.Namespace | quote }}
+            port:
+              number: 8080
+    - name: other
+      match:
+        - uri:
+            prefix: /v1/
+      timeout: 220ms
+      retries:
+        attempts: 0
+      route:
+        - destination:
+            host: {{ printf "gateway.%s.svc.cluster.local" .Release.Namespace | quote }}
+            port:
+              number: 8080
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: reminders-api
+spec:
+  hosts:
+    - {{ printf "reminders-api.%s.svc.cluster.local" .Release.Namespace | quote }}
+  gateways:
+    - mesh
+  http:
+    - name: pollInbox
+      match:
+        - method:
+            exact: GET
+          uri:
+            exact: "/v1/inbox"
+      timeout: 180ms
+      retries:
+        attempts: 0
+      route:
+        - destination:
+            host: {{ printf "reminders-api.%s.svc.cluster.local" .Release.Namespace | quote }}
+            port:
+              number: 8080
+    - name: createReminder
+      match:
+        - method:
+            exact: PUT
+          uri:
+            regex: "^/v1/reminders/[^/]+$"
+      timeout: 250ms
+      retries:
+        attempts: 0
+      route:
+        - destination:
+            host: {{ printf "reminders-api.%s.svc.cluster.local" .Release.Namespace | quote }}
+            port:
+              number: 8080
+    - name: cancelReminder
+      match:
+        - method:
+            exact: DELETE
+          uri:
+            regex: "^/v1/reminders/[^/]+$"
+      timeout: 220ms
+      retries:
+        attempts: 0
+      route:
+        - destination:
+            host: {{ printf "reminders-api.%s.svc.cluster.local" .Release.Namespace | quote }}
+            port:
+              number: 8080
+    - name: listReminders
+      match:
+        - method:
+            exact: GET
+          uri:
+            exact: "/v1/reminders"
+      timeout: 180ms
+      retries:
+        attempts: 0
+      route:
+        - destination:
+            host: {{ printf "reminders-api.%s.svc.cluster.local" .Release.Namespace | quote }}
+            port:
+              number: 8080
+    - name: other
+      timeout: 180ms
+      retries:
+        attempts: 0
+      route:
+        - destination:
+            host: {{ printf "reminders-api.%s.svc.cluster.local" .Release.Namespace | quote }}
+            port:
+              number: 8080
+---
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: reminders
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/part-of: reminders
+  mtls:
+    mode: STRICT
+  portLevelMtls:
+    9090:
+      mode: DISABLE
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: reminders-api
+spec:
+  host: {{ printf "reminders-api.%s.svc.cluster.local" .Release.Namespace | quote }}
+  trafficPolicy:
+    loadBalancer:
+      simple: LEAST_REQUEST
+    connectionPool:
+      tcp:
+        maxConnections: 100
+      http:
+        http1MaxPendingRequests: 100
+        http2MaxRequests: 200
+    outlierDetection:
+      consecutive5xxErrors: 5
+      interval: 5s
+      baseEjectionTime: 30s
+      maxEjectionPercent: 50
+    tls:
+      mode: ISTIO_MUTUAL
+---
+apiVersion: telemetry.istio.io/v1
+kind: Telemetry
+metadata:
+  name: reminders-ingress
+  namespace: {{ .Values.mesh.ingressNamespace }}
+spec:
+  selector:
+    matchLabels:
+      istio: ingressgateway
+  metrics:
+    - providers:
+        - name: prometheus
+      overrides:
+        - match:
+            metric: REQUEST_COUNT
+          tagOverrides:
+            scenario:
+              value: "request.method == 'GET' && request.url_path == '/v1/inbox' ? 'S1' : 'other'"
+        - match:
+            metric: REQUEST_DURATION
+          tagOverrides:
+            scenario:
+              value: "request.method == 'GET' && request.url_path == '/v1/inbox' ? 'S1' : 'other'"
