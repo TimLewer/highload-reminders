@@ -32,8 +32,29 @@ prometheusOperator:
 prometheus:
   enabled: true
   prometheusSpec:
+    scrapeInterval: 15s
+    evaluationInterval: 30s
+    podMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelector:
+      matchLabels:
+        release: monitoring
+    podMonitorNamespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: monitoring
+    ruleSelectorNilUsesHelmValues: false
+    ruleSelector:
+      matchLabels:
+        release: monitoring
+    ruleNamespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: monitoring
+    alertingEndpoints:
+      - name: alertmanager
+        namespace: monitoring
+        port: web
+        apiVersion: v2
     replicas: 2
-    retention: 30d
+    retention: 35d
     retentionSize: 80GB
     podAntiAffinity: hard
     podAntiAffinityTopologyKey: topology.kubernetes.io/zone

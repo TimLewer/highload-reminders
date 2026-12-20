@@ -23,6 +23,7 @@ spec:
         sidecar.istio.io/inject: "true"
       annotations:
         sidecar.istio.io/nativeSidecar: "true"
+        prometheus.istio.io/merge-metrics: "false"
         sidecar.istio.io/proxyCPU: "100m"
         sidecar.istio.io/proxyMemory: "128Mi"
         sidecar.istio.io/proxyCPULimit: "500m"
